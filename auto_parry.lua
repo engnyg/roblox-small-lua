@@ -1,5 +1,6 @@
 -- Blade Ball 自動格檔 + Material Design 3 介面
--- 做法：偵測「目標是自己」的真球，估算命中時間，在命中前觸發遊戲自己的格檔按鈕（Hotbar.Block）
+-- 做法：偵測「目標是自己」的真球，估算命中時間，在命中前呼叫 SwordsController 的 native parry 函式
+-- native fn 會自動產生 token 並送出 ParryAttempt:FireServer()，不需手動組裝參數
 -- UI：https://github.com/engnyg/Material-Design-3-Roblox-lua-ui
 -- 停止：getgenv().AutoParry.Stop() 或在介面按 Unload
 
@@ -49,15 +50,34 @@ local function pingSeconds()
 	return ok and (v / 1000) or 0.1
 end
 
--- 出手：觸發遊戲自己的格檔按鈕（Hotbar.Block），讓遊戲的客戶端程式自己送出格檔請求
-local function doParry()
+-- 取得 SwordsController 綁在 Block.MouseButton1Down 上的 native parry 函式
+-- 它內部會自動產生 token 並呼叫 ParryAttempt:FireServer()
+local nativeParryFn = nil
+local function findNativeParryFn()
+	if nativeParryFn then return nativeParryFn end
 	local hotbar = plr.PlayerGui:FindFirstChild("Hotbar")
-	local block = hotbar and hotbar:FindFirstChild("Block")
-	if block and firesignal then
-		firesignal(block.Activated)
-		firesignal(block.MouseButton1Down)
-	elseif ParryButtonPress and ParryButtonPress:IsA("BindableEvent") then
-		ParryButtonPress:Fire()
+	local block = hotbar and hotbar:FindFirstChild("Block", true)
+	if not block or not getconnections then return nil end
+	local conns = getconnections(block.MouseButton1Down)
+	local fn = conns[1] and conns[1].Function
+	if fn then nativeParryFn = fn end
+	return fn
+end
+
+-- 出手：優先直接叫用 SwordsController 的 parry 函式（自動產生 token）
+-- 若取不到 native fn 則退回 firesignal，再退回 BindableEvent
+local function doParry()
+	local fn = findNativeParryFn()
+	if fn then
+		pcall(fn)
+	else
+		local hotbar = plr.PlayerGui:FindFirstChild("Hotbar")
+		local block = hotbar and hotbar:FindFirstChild("Block")
+		if block and firesignal then
+			firesignal(block.MouseButton1Down)
+		elseif ParryButtonPress and ParryButtonPress:IsA("BindableEvent") then
+			ParryButtonPress:Fire()
+		end
 	end
 	lastParry = os.clock()
 	parryCount += 1
