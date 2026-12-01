@@ -50,21 +50,21 @@ local function pingSeconds()
 	return ok and (v / 1000) or 0.1
 end
 
--- 出手：模擬按下格檔鍵 F，讓遊戲自己的 InputBegan handler 產生 token 並送出 ParryAttempt:FireServer()
--- 退路：firesignal(block.MouseButton1Down) → BindableEvent
+-- 出手：fire ParryButtonPress BindableEvent → SwordsController 產生 token 並送出 ParryAttempt:FireServer()
+-- 退路：firesignal(block.MouseButton1Down) → keypress(F)
 local CONFIG_ParryKey = Enum.KeyCode.F
 
 local function doParry()
-	if keypress then
-		keypress(CONFIG_ParryKey.Value)
-		task.delay(0.05, function() keyrelease(CONFIG_ParryKey.Value) end)
+	if ParryButtonPress and ParryButtonPress:IsA("BindableEvent") then
+		ParryButtonPress:Fire()
 	else
 		local hotbar = plr.PlayerGui:FindFirstChild("Hotbar")
 		local block = hotbar and hotbar:FindFirstChild("Block")
 		if block and firesignal then
 			firesignal(block.MouseButton1Down)
-		elseif ParryButtonPress and ParryButtonPress:IsA("BindableEvent") then
-			ParryButtonPress:Fire()
+		elseif keypress then
+			keypress(CONFIG_ParryKey.Value)
+			task.delay(0.05, function() keyrelease(CONFIG_ParryKey.Value) end)
 		end
 	end
 	lastParry = os.clock()
